@@ -1,127 +1,99 @@
 // --- IMPORTAÇÕES --- //
-// Importações de bibliotecas e componentes necessários para a tela.
-import React from 'react'; // Biblioteca principal do React.
-import styled from 'styled-components/native'; // Biblioteca para estilização de componentes.
-import { Button } from 'react-native-elements'; // Componente de Botão da biblioteca react-native-elements.
-import { useAuth } from '../contexts/AuthContext'; // Hook para acessar o contexto de autenticação (dados do usuário, função signOut).
-import { useNavigation } from '@react-navigation/native'; // Hook para acessar o objeto de navegação.
-import { NativeStackNavigationProp } from '@react-navigation/native-stack'; // Tipagem para a propriedade de navegação.
-import { RootStackParamList } from '../types/navigation'; // Tipagem das rotas de navegação da aplicação.
-import theme from '../styles/theme'; // Objeto com as cores e estilos padrão da aplicação.
-import Header from '../components/Header'; // Componente de cabeçalho reutilizável.
-import { ViewStyle } from 'react-native'; // Tipagem para objetos de estilo.
+import React from 'react';
+import styled from 'styled-components/native';
+import { Button, ButtonProps } from 'react-native-elements';
+import { useAuth } from '../contexts/AuthContext';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../types/navigation';
+import theme from '../styles/theme';
+import Header from '../components/Header';
 
-// --- TIPAGENS --- //
+// --- TIPAGENS E CONFIGURAÇÕES --- //
 
-// Define a tipagem para as propriedades de navegação específicas desta tela.
-type ProfileScreenProps = {
-  navigation: NativeStackNavigationProp<RootStackParamList, 'Profile'>;
+type ProfileScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Profile'>;
+
+// Objeto de configuração para as funções (roles).
+// Centraliza a lógica de texto e cores, facilitando a manutenção e a adição de novas roles.
+const roleConfig = {
+  admin: {
+    label: 'Administrador',
+    badgeColor: `${theme.colors.primary}30`, // Cor com transparência
+  },
+  doctor: {
+    label: 'Médico',
+    badgeColor: `${theme.colors.success}30`,
+  },
+  patient: {
+    label: 'Paciente',
+    badgeColor: `${theme.colors.secondary}30`,
+  },
 };
 
 // --- COMPONENTE PRINCIPAL --- //
 
 const ProfileScreen: React.FC = () => {
-  // --- HOOKS E ESTADOS --- //
-  const { user, signOut } = useAuth(); // Obtém os dados do usuário logado e a função de logout do contexto.
-  const navigation = useNavigation<ProfileScreenProps['navigation']>(); // Obtém o objeto de navegação para poder mudar de tela.
+  // --- HOOKS --- //
+  const { user, signOut } = useAuth();
+  const navigation = useNavigation<ProfileScreenNavigationProp>();
 
-  // --- FUNÇÕES AUXILIARES --- //
+  // --- DADOS DERIVADOS --- //
+  // Obtém as configurações da role atual do usuário, com um fallback seguro.
+  const userRole = user?.role || 'patient';
+  const { label: roleLabel, badgeColor } = roleConfig[userRole as keyof typeof roleConfig] || roleConfig.patient;
 
-  // Função que converte a chave da função do usuário (ex: 'admin') para um texto legível (ex: 'Administrador').
-  const getRoleText = (role: string) => {
-    switch (role) {
-      case 'admin':
-        return 'Administrador';
-      case 'doctor':
-        return 'Médico';
-      case 'patient':
-        return 'Paciente';
-      default:
-        return role;
-    }
-  };
-
-  // --- RENDERIZAÇÃO DO COMPONENTE (JSX) --- //
+  // --- RENDERIZAÇÃO --- //
   return (
-    // Container principal que ocupa toda a tela.
     <Container>
-      {/* Componente de cabeçalho, exibido no topo da tela. */}
       <Header />
-      {/* Container que permite a rolagem do conteúdo. */}
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Título principal da tela: "Meu Perfil". */}
+      <StyledScrollView contentContainerStyle={{ padding: 20, flexGrow: 1 }}>
         <Title>Meu Perfil</Title>
 
-        {/* Card que agrupa e exibe as informações do perfil do usuário. */}
         <ProfileCard>
-          {/* Exibe a imagem de perfil do usuário. */}
           <Avatar source={{ uri: user?.image || 'https://via.placeholder.com/150' }} />
-          {/* Exibe o nome completo do usuário. */}
           <Name>{user?.name}</Name>
-          {/* Exibe o email do usuário. */}
           <Email>{user?.email}</Email>
-          {/* Badge (etiqueta) colorida que mostra a função do usuário no sistema. */}
-          <RoleBadge role={user?.role || ''}>
-            <RoleText>{getRoleText(user?.role || '')}</RoleText>
+          
+          {/* O RoleBadge agora recebe a cor diretamente via props, tornando-o mais reutilizável */}
+          <RoleBadge backgroundColor={badgeColor}>
+            <RoleText>{roleLabel}</RoleText>
           </RoleBadge>
           
-          {/* Renderização condicional: exibe a especialidade apenas se o usuário for um médico. */}
-          {user?.role === 'doctor' && (
+          {userRole === 'doctor' && (
             <SpecialtyText>Especialidade: {user?.specialty}</SpecialtyText>
           )}
         </ProfileCard>
 
-        {/* Botão para navegar para a tela de edição de perfil. */}
-        <Button
-          title="Editar Perfil"
-          onPress={() => navigation.navigate('EditProfile' as any)} // Ação de clique: navega para a tela 'EditProfile'.
-          containerStyle={styles.button as ViewStyle}
-          buttonStyle={styles.editButton}
-        />
-
-        {/* Botão para retornar à tela anterior. */}
-        <Button
-          title="Voltar"
-          onPress={() => navigation.goBack()} // Ação de clique: volta para a tela anterior na pilha de navegação.
-          containerStyle={styles.button as ViewStyle}
-          buttonStyle={styles.buttonStyle}
-        />
-
-        {/* Botão para fazer logout (sair) da aplicação. */}
-        <Button
-          title="Sair"
-          onPress={signOut} // Ação de clique: chama a função signOut do contexto de autenticação.
-          containerStyle={styles.button as ViewStyle}
-          buttonStyle={styles.logoutButton}
-        />
-      </ScrollView>
+        <ActionsContainer>
+          <EditButton
+            title="Editar Perfil"
+            onPress={() => navigation.navigate('EditProfile')} // 'as any' removido para maior segurança de tipo
+          />
+          <BackButton
+            title="Voltar"
+            onPress={() => navigation.goBack()}
+          />
+          <LogoutButton
+            title="Sair"
+            onPress={signOut}
+          />
+        </ActionsContainer>
+      </StyledScrollView>
     </Container>
   );
 };
 
-// --- ESTILOS --- //
-// Objeto de estilos para componentes que não são styled-components.
-const styles = {
-  scrollContent: { padding: 20 },
-  button: { marginBottom: 20, width: '100%' },
-  buttonStyle: { backgroundColor: theme.colors.primary, paddingVertical: 12 },
-  editButton: { backgroundColor: theme.colors.success, paddingVertical: 12 },
-  logoutButton: { backgroundColor: theme.colors.error, paddingVertical: 12 },
-};
-
 // --- COMPONENTES ESTILIZADOS --- //
-// Container principal da tela.
+
 const Container = styled.View`
   flex: 1;
   background-color: ${theme.colors.background};
 `;
 
-// Componente de ScrollView estilizado.
-const ScrollView = styled.ScrollView`
+const StyledScrollView = styled.ScrollView`
   flex: 1;
 `;
 
-// Título principal da tela.
 const Title = styled.Text`
   font-size: 24px;
   font-weight: bold;
@@ -130,70 +102,99 @@ const Title = styled.Text`
   text-align: center;
 `;
 
-// Card de perfil que agrupa as informações do usuário.
 const ProfileCard = styled.View`
-  background-color: ${theme.colors.white}; // Cor de fundo branca para destaque.
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 20px;
-  align-items: center; // Centraliza o conteúdo horizontalmente.
+  background-color: ${theme.colors.white};
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 30px;
+  align-items: center;
   border-width: 1px;
   border-color: ${theme.colors.border};
+  /* Adicionando uma sombra sutil para elevação (opcional) */
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  elevation: 3;
 `;
 
-// Imagem de perfil do usuário (avatar).
 const Avatar = styled.Image`
   width: 120px;
   height: 120px;
-  border-radius: 60px; // Metade da largura/altura para criar um círculo.
+  border-radius: 60px;
   margin-bottom: 16px;
+  border-width: 3px;
+  border-color: ${theme.colors.primary};
 `;
 
-// Texto para o nome do usuário.
 const Name = styled.Text`
-  font-size: 20px;
+  font-size: 22px;
   font-weight: bold;
   color: ${theme.colors.text};
   margin-bottom: 8px;
 `;
 
-// Texto para o email do usuário.
 const Email = styled.Text`
   font-size: 16px;
-  color: ${theme.colors.text};
+  color: ${theme.colors.textSecondary};
+  margin-bottom: 16px;
+`;
+
+// Componente Badge agora é mais simples: apenas um container com cor de fundo customizável.
+const RoleBadge = styled.View<{ backgroundColor: string }>`
+  background-color: ${(props) => props.backgroundColor};
+  padding: 5px 15px;
+  border-radius: 15px;
   margin-bottom: 8px;
 `;
 
-// Badge (etiqueta) para a função do usuário, com cor de fundo dinâmica.
-const RoleBadge = styled.View<{ role: string }>`
-  background-color: ${(props) => {
-    switch (props.role) {
-      case 'admin':
-        return theme.colors.primary + '20'; // Cor primária com transparência.
-      case 'doctor':
-        return theme.colors.success + '20'; // Cor de sucesso com transparência.
-      default:
-        return theme.colors.secondary + '20'; // Cor secundária com transparência.
-    }
-  }};
-  padding: 4px 12px;
-  border-radius: 4px;
-  margin-bottom: 8px;
-`;
-
-// Texto dentro da badge de função.
 const RoleText = styled.Text`
   color: ${theme.colors.text};
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 `;
 
-// Texto para a especialidade do médico.
 const SpecialtyText = styled.Text`
   font-size: 16px;
-  color: ${theme.colors.text};
+  color: ${theme.colors.textSecondary};
   margin-top: 8px;
 `;
 
-// Exporta o componente para ser usado no sistema de navegação.
+const ActionsContainer = styled.View`
+  width: 100%;
+  margin-top: auto; /* Empurra os botões para o final se houver espaço */
+`;
+
+// --- BOTÕES ESTILIZADOS --- //
+// Base para todos os botões, unificando estilos comuns.
+const BaseButton = styled(Button).attrs<ButtonProps>({
+  containerStyle: {
+    marginBottom: 15,
+    width: '100%',
+  },
+  buttonStyle: {
+    paddingVertical: 14,
+    borderRadius: 8,
+  },
+  titleStyle: {
+    fontWeight: 'bold',
+  },
+})``;
+
+// Variações de botões que herdam o estilo base e apenas mudam a cor.
+const EditButton = styled(BaseButton).attrs({
+  buttonStyle: {
+    backgroundColor: theme.colors.success,
+  },
+})``;
+
+const BackButton = styled(BaseButton).attrs({
+  buttonStyle: {
+    backgroundColor: theme.colors.primary,
+  },
+})``;
+
+const LogoutButton = styled(BaseButton).attrs({
+  buttonStyle: {
+    backgroundColor: theme.colors.error,
+  },
+})``;
+
 export default ProfileScreen;

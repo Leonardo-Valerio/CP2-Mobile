@@ -1,7 +1,8 @@
+// --- IMPORTAÇÕES --- //
 import React, { useState } from 'react';
 import styled from 'styled-components/native';
-import { ScrollView, ViewStyle, Alert } from 'react-native';
-import { Button, Input } from 'react-native-elements';
+import { ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { Button, ButtonProps, Input, InputProps } from 'react-native-elements';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,139 +10,129 @@ import { RootStackParamList } from '../types/navigation';
 import theme from '../styles/theme';
 import Header from '../components/Header';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { roleConfig } from '../config/roles'; // Importando a configuração compartilhada
 
-type EditProfileScreenProps = {
-  navigation: NativeStackNavigationProp<RootStackParamList, 'EditProfile'>;
-};
+// --- TIPAGENS --- //
+type EditProfileScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'EditProfile'>;
 
+// --- COMPONENTE PRINCIPAL --- //
 const EditProfileScreen: React.FC = () => {
   const { user, updateUser } = useAuth();
-  const navigation = useNavigation<EditProfileScreenProps['navigation']>();
+  const navigation = useNavigation<EditProfileScreenNavigationProp>();
+
+  // Guard Clause: Garante que o usuário existe. Se não, mostra um loader ou mensagem.
+  // Isso remove a necessidade de "user?." ou "user!" no resto do componente.
+  if (!user) {
+    return (
+      <Container>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+      </Container>
+    );
+  }
   
-  const [name, setName] = useState(user?.name || '');
-  const [email, setEmail] = useState(user?.email || '');
-  const [specialty, setSpecialty] = useState(user?.specialty || '');
+  // --- ESTADOS DO FORMULÁRIO --- //
+  const [name, setName] = useState(user.name);
+  const [email, setEmail] = useState(user.email);
+  const [specialty, setSpecialty] = useState(user.specialty || '');
   const [loading, setLoading] = useState(false);
 
+  // --- LÓGICA DE SUBMISSÃO --- //
   const handleSaveProfile = async () => {
+    if (!name.trim() || !email.trim()) {
+      Alert.alert('Erro', 'Nome e email são obrigatórios.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      setLoading(true);
-
-      if (!name.trim() || !email.trim()) {
-        Alert.alert('Erro', 'Nome e email são obrigatórios');
-        return;
-      }
-
-      const updatedUser = {
-        ...user!,
+      const updatedData = {
+        ...user,
         name: name.trim(),
         email: email.trim(),
-        ...(user?.role === 'doctor' && { specialty: specialty.trim() }),
+        ...(user.role === 'doctor' && { specialty: specialty.trim() }),
       };
 
-      // Atualiza no Context
-      await updateUser(updatedUser);
-
-      // Salva no AsyncStorage
-      await AsyncStorage.setItem('@MedicalApp:user', JSON.stringify(updatedUser));
+      await updateUser(updatedData);
+      await AsyncStorage.setItem('@MedicalApp:user', JSON.stringify(updatedData));
 
       Alert.alert('Sucesso', 'Perfil atualizado com sucesso!', [
         { text: 'OK', onPress: () => navigation.goBack() }
       ]);
-
     } catch (error) {
-      Alert.alert('Erro', 'Não foi possível atualizar o perfil');
+      Alert.alert('Erro', 'Não foi possível atualizar o perfil.');
       console.error('Erro ao atualizar perfil:', error);
     } finally {
       setLoading(false);
     }
   };
+  
+  // Obtendo dados da role de forma centralizada
+  const { label: roleLabel, badgeColor } = roleConfig[user.role as keyof typeof roleConfig] || roleConfig.patient;
 
+  // --- RENDERIZAÇÃO --- //
   return (
     <Container>
       <Header />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <StyledScrollView contentContainerStyle={{ padding: 20, flexGrow: 1 }}>
         <Title>Editar Perfil</Title>
 
-        <ProfileCard>
-          <Avatar source={{ uri: user?.image || 'https://via.placeholder.com/150' }} />
+        <FormCard>
+          <Avatar source={{ uri: user.image || 'https://via.placeholder.com/150' }} />
           
-          <Input
+          <FormInput
             label="Nome"
             value={name}
             onChangeText={setName}
-            containerStyle={styles.input}
-            placeholder="Digite seu nome"
+            placeholder="Digite seu nome completo"
           />
-
-          <Input
+          <FormInput
             label="Email"
             value={email}
             onChangeText={setEmail}
-            containerStyle={styles.input}
             placeholder="Digite seu email"
             keyboardType="email-address"
             autoCapitalize="none"
           />
-
-          {user?.role === 'doctor' && (
-            <Input
+          {user.role === 'doctor' && (
+            <FormInput
               label="Especialidade"
               value={specialty}
               onChangeText={setSpecialty}
-              containerStyle={styles.input}
-              placeholder="Digite sua especialidade"
+              placeholder="Digite sua especialidade médica"
             />
           )}
 
-          <RoleBadge role={user?.role || ''}>
-            <RoleText>{user?.role === 'admin' ? 'Administrador' : user?.role === 'doctor' ? 'Médico' : 'Paciente'}</RoleText>
+          <RoleBadge backgroundColor={badgeColor}>
+            <RoleText>{roleLabel}</RoleText>
           </RoleBadge>
-        </ProfileCard>
-
-        <Button
-          title="Salvar Alterações"
-          onPress={handleSaveProfile}
-          loading={loading}
-          containerStyle={styles.button as ViewStyle}
-          buttonStyle={styles.saveButton}
-        />
-
-        <Button
-          title="Cancelar"
-          onPress={() => navigation.goBack()}
-          containerStyle={styles.button as ViewStyle}
-          buttonStyle={styles.cancelButton}
-        />
-      </ScrollView>
+        </FormCard>
+        
+        <ActionsContainer>
+          <SaveButton
+            title="Salvar Alterações"
+            onPress={handleSaveProfile}
+            loading={loading}
+          />
+          <CancelButton
+            title="Cancelar"
+            onPress={() => navigation.goBack()}
+            disabled={loading}
+          />
+        </ActionsContainer>
+      </StyledScrollView>
     </Container>
   );
 };
 
-const styles = {
-  scrollContent: {
-    padding: 20,
-  },
-  input: {
-    marginBottom: 15,
-  },
-  button: {
-    marginBottom: 15,
-    width: '100%',
-  },
-  saveButton: {
-    backgroundColor: theme.colors.success,
-    paddingVertical: 12,
-  },
-  cancelButton: {
-    backgroundColor: theme.colors.secondary,
-    paddingVertical: 12,
-  },
-};
-
+// --- COMPONENTES ESTILIZADOS --- //
 const Container = styled.View`
   flex: 1;
   background-color: ${theme.colors.background};
+  justify-content: center;
+`;
+
+const StyledScrollView = styled.ScrollView`
+  flex: 1;
 `;
 
 const Title = styled.Text`
@@ -152,43 +143,71 @@ const Title = styled.Text`
   text-align: center;
 `;
 
-const ProfileCard = styled.View`
+const FormCard = styled.View`
   background-color: ${theme.colors.white};
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 20px;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 30px;
   align-items: center;
   border-width: 1px;
   border-color: ${theme.colors.border};
 `;
 
 const Avatar = styled.Image`
-  width: 120px;
-  height: 120px;
-  border-radius: 60px;
-  margin-bottom: 16px;
+  width: 100px;
+  height: 100px;
+  border-radius: 50px;
+  margin-bottom: 24px;
 `;
 
-const RoleBadge = styled.View<{ role: string }>`
-  background-color: ${(props: { role: string }) => {
-    switch (props.role) {
-      case 'admin':
-        return theme.colors.primary + '20';
-      case 'doctor':
-        return theme.colors.success + '20';
-      default:
-        return theme.colors.secondary + '20';
-    }
-  }};
-  padding: 8px 16px;
-  border-radius: 4px;
+const FormInput = styled(Input).attrs<InputProps>({
+  containerStyle: {
+    paddingHorizontal: 0,
+    marginBottom: 15,
+  },
+  inputContainerStyle: {
+    borderColor: theme.colors.border,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+  },
+  labelStyle: {
+    color: theme.colors.primary,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+})``;
+
+const RoleBadge = styled.View<{ backgroundColor: string }>`
+  background-color: ${(props) => props.backgroundColor};
+  padding: 5px 15px;
+  border-radius: 15px;
   margin-top: 10px;
 `;
 
 const RoleText = styled.Text`
   color: ${theme.colors.text};
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 `;
+
+const ActionsContainer = styled.View`
+  width: 100%;
+  margin-top: auto;
+`;
+
+const BaseButton = styled(Button).attrs<ButtonProps>({
+  containerStyle: { width: '100%', marginBottom: 15 },
+  buttonStyle: { paddingVertical: 14, borderRadius: 8 },
+  titleStyle: { fontWeight: 'bold' },
+})``;
+
+const SaveButton = styled(BaseButton).attrs({
+  buttonStyle: { backgroundColor: theme.colors.success },
+})``;
+
+const CancelButton = styled(BaseButton).attrs({
+  buttonStyle: { backgroundColor: theme.colors.secondary },
+})``;
 
 export default EditProfileScreen;
